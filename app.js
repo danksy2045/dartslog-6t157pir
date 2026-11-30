@@ -2,8 +2,8 @@
 
 /* ================= 定数 ================= */
 const COUNTERS = [
-  { k: 'onebull',  label: 'ONE BULL',              auto: 'カウントアップ・クリケットCUで1R中にブルがちょうど1本', big: true },
-  { k: 'lowton',   label: 'LOW TON',               auto: 'カウントアップで1R100〜150点（ブル3本のハットトリックは除く）', big: true },
+  { k: 'onebull',  label: 'ONE BULL',              auto: 'カウントアップ・クリケットCU・ブルチャレンジで1R中にブルがちょうど1本', big: true },
+  { k: 'lowton',   label: 'LOW TON',               auto: 'カウントアップで1R100〜150点、ブルチャレンジで1Rブル2本（ハットトリックは除く）', big: true },
   { k: 'hat',      label: 'ハットトリック',        auto: '1Rでブル3本（ブル3本のときはLOW TON・ONE BULLを増やさない）', big: true },
   { k: 'bed20',    label: 'T20 BED',               auto: '1RでT20×3' },
   { k: 'bed19',    label: 'T19 BED',               auto: '1RでT19×3' },
@@ -13,7 +13,7 @@ const COUNTERS = [
   { k: 'bed15',    label: 'T15 BED',               auto: '1RでT15×3' },
   { k: 'black',    label: 'BLACK（D-BULL×3）',     auto: '1RでD-BULL3本（ハットにも+1）' },
   { k: 'highton',  label: 'HIGH TON',              auto: 'カウントアップで1R151点以上（ブル3本を除く）', big: true },
-  { k: 'm9',       label: '9マーク',               auto: 'クリケットCUで1R9マーク' },
+  { k: 'm9',       label: '9マーク',               auto: 'クリケットCU・クリケナンバーCUで1R9マーク' },
   { k: 'wh',       label: 'WHITE HORSE',           auto: '1Rで異なる3ナンバーのトリプル(15〜20)' },
   { k: 'irr7',     label: '変則7マーク',           auto: null },
   { k: 'bullmiss', label: 'Bull miss T20',         auto: null },
@@ -111,6 +111,14 @@ function loadDB() {
       });
       d.settings.onebullExact = 1;
     }
+    // 追加されたブルチャレンジ・クリケナンバーCUの自動判定を、投擲記録が残る過去のゲームにも反映する
+    if (!d.settings.bullCnuAwards) {
+      d.games.forEach(g => {
+        if ((g.type !== 'bull' && g.type !== 'cnu') || g.src || !Array.isArray(g.darts) || !g.darts.length) return;
+        g.awards = detectAwards(g.darts, g.type);
+      });
+      d.settings.bullCnuAwards = 1;
+    }
     return d;
   } catch (e) { return initDB(); }
 }
@@ -199,12 +207,14 @@ function detectAwards(darts, type) {
     if (r.every(d => d.mult === 3 && d.seg >= 15 && d.seg <= 20) && new Set(r.map(d => d.seg)).size === 3) {
       add('wh');
     }
-    if (type === 'cri') {
+    if (type === 'cri' || type === 'cnu') {
       const marks = r.reduce((s, d) => s + criMark(d), 0);
       if (marks === 9) add('m9');
     }
     // ONE BULL はブルがちょうど1本のラウンドだけ（2本=LOW TON系、3本=ハットトリックでは増やさない）
-    if ((type === 'cu' || type === 'cri') && r.filter(d => d.seg === 25).length === 1) add('onebull');
+    const bullCount = r.filter(d => d.seg === 25).length;
+    if ((type === 'cu' || type === 'cri' || type === 'bull') && bullCount === 1) add('onebull');
+    if (type === 'bull' && bullCount === 2) add('lowton');
     if (type === 'cu' && !r.every(d => d.seg === 25)) {
       const pts = r.reduce((s, d) => s + cuPoint(d, DB.settings.bullMode), 0);
       if (pts >= 151) add('highton');
@@ -502,6 +512,30 @@ function roundsInGame(ds) {
   return DB.games.filter(g => g.date === ds).reduce((s, g) => s + gameRounds(g), 0)
     + (DB.matches || []).filter(m => m.date === ds).reduce((s, m) => s + matchRounds(m), 0);
 }
+/* 進行中・中断中も画面のゲーム内ラウンドに表示する。保存後は games / matches 側だけで数える */
+function pendingRoundsInGame(ds) {
+  let n = 0;
+  for (const [type, key] of [['bull', 'bullSuspend'], ['crk', 'crkSuspend']]) {
+    const sus = DB[key];
+    if (sus && sus.date === ds && !(PAGE === 'play' && G && !G.fin && G.type === type))
+      n += Math.ceil((sus.darts || []).length / 3);
+  }
+  if (PAGE === 'play' && G && !G.fin && (G.gdate || todayStr()) === ds) {
+    if (G.type === 'up') n += G.total - G.left;
+    else if (G.type === 'arr') n += (G.attempts || []).length + (!G.done && G.darts.length ? 1 : 0);
+    else if (G.type === 'kik') n += Math.ceil(G.total / 3);
+    else if (G.type === 'rck') n += Math.floor(G.hist.length / 3) + (G.res.some(x => x != null) ? 1 : 0);
+    else n += Math.ceil((G.darts || []).length / 3);
+  }
+  if (PAGE === 'robot' && RB && RB.stage !== 'end' && ds === todayStr()) {
+    n += RB.legs.reduce((s, l) => s + (l.log || []).filter(t => t.who === 'me').length, 0);
+    if (RB.stage === 'play' && RB.cur) {
+      n += (RB.cur.log || []).filter(t => t.who === 'me').length;
+      if (RB.cur.myDarts && RB.cur.myDarts.length) n++;
+    }
+  }
+  return n;
+}
 /* ゲーム内のNO BULL: ブルを狙い続けるゲーム（カウントアップ・ブルチャレンジ）で、3投そろった1Rにブルが1本も無かった数 */
 const BULL_AIM_TYPES = ['cu', 'bull'];
 function nobullInGame(ds) {
@@ -522,7 +556,7 @@ function bounceInOf(ds) {
 /* 投げたラウンド・弾かれ・NO BULL の { out, inn, total } */
 function dayNumSplit(ds, k) {
   const v = dayNum(ds, k);
-  if (k === 'free') { const inn = roundsInGame(ds); return { out: v, inn, total: v + inn }; }
+  if (k === 'free') { const inn = roundsInGame(ds) + pendingRoundsInGame(ds); return { out: v, inn, total: v + inn }; }
   if (k === 'nobull') { const inn = nobullInGame(ds); return { out: v, inn, total: v + inn }; }
   const inn = Math.min(v, bounceInOf(ds));
   return { out: v - inn, inn, total: v };
@@ -572,6 +606,7 @@ function targetForMetric(mk, rt) {
   return null;
 }
 function ratingInfo(cuGames, criGames) {
+  cuGames = cuGames.filter(g => !g.practice); criGames = criGames.filter(g => !g.practice);  // 練習モードはレーティング対象外
   let r01 = null, rcri = null, ppr = null, mpr = null;
   if (cuGames.length) {
     const avg = cuGames.reduce((s, g) => s + g.total, 0) / cuGames.length;
@@ -605,8 +640,9 @@ function parseNumList(s) {
 }
 const LIVE_TARGET_N = 6;   // これだけ貯まると推定が安定する目安件数
 // 練習ゲーム（ダーツライブ取り込み分 src:'dl' は除外）
-function pcCu() { return softGames().filter(g => g.type === 'cu' && g.src !== 'dl'); }
-function pcCri() { return softGames().filter(g => g.type === 'cri' && g.src !== 'dl'); }
+// g.practice のゲームは「練習モード」で記録したぶん。スタッツには残すがレーティングには入れない
+function pcCu() { return softGames().filter(g => g.type === 'cu' && g.src !== 'dl' && !g.practice); }
+function pcCri() { return softGames().filter(g => g.type === 'cri' && g.src !== 'dl' && !g.practice); }
 function recentN(arr, n) { return arr.slice().sort((a, b) => a.ts - b.ts).slice(-n); }
 function withinDays(games, dateStr, days) {
   const t = parseYmd(dateStr).getTime(), lo = t - days * 864e5, hi = t + days * 864e5;
@@ -684,6 +720,7 @@ function criStatsOf(games) {
   }));
 }
 function practiceRatingOf(cuGames, criGames) {
+  cuGames = cuGames.filter(g => !g.practice); criGames = criGames.filter(g => !g.practice);  // 練習モードはレーティング対象外
   return practiceRatingFrom(cuStatsOf(cuGames), criStatsOf(criGames), prCfg(), RT_TABLES());
 }
 /* 総合Rt の共通窓口（グラフ・本番想定・日別詳細から呼ぶ。方式切替に追従する） */
@@ -934,6 +971,10 @@ function render() {
   $('#view').classList.toggle('game', inGame);
   document.body.classList.toggle('ingame', inGame);
   ({ home: renderHome, play: renderPlay, hist: renderHist, ana: renderAna, cal: renderCal, set: renderSet, robot: renderRobot })[PAGE]();
+  if (inGame) {
+    const controls = document.querySelector('#view .playhead > span:last-child');
+    if (controls) controls.insertAdjacentHTML('afterbegin', freeRoundChipHTML(todayStr()));
+  }
   setNextBanner();                                     // 練習セット中は結果画面の先頭に次のゲームを出す
   // カードが3枚以上ある画面だけ多段組みにする（1枚だけの画面は横幅いっぱいで見せる）
   $('#view').classList.toggle('cols', !inGame && document.querySelectorAll('#view > .card').length >= 3);
@@ -1343,7 +1384,7 @@ function dayNumRow(ds, k, label, unit) {
 function freeThrowCardHTML(ds, cls) {
   return `<div class="card ftctr${cls ? ' ' + cls : ''}">
     <h3>フリースローカウンター（今日）${tipBtn()}</h3>
-    ${tipNote('1ラウンド（3投）投げるごとに＋1。この画面でアワードカウンター・NO BULLカウンターの＋を押したときや、ボード入力βでラウンドを確定したときも自動で＋1します。使用セッティングを選んでいれば、セッティング別にも記録します。')}
+    ${tipNote('1ラウンド（3投）投げるごとに＋1。ゲーム中に投げたラウンドも自動でゲーム内に加算します。この画面でアワードカウンター・NO BULLカウンターの＋を押したときや、ボード入力βでラウンドを確定したときも自動で＋1します。使用セッティングを選んでいれば、セッティング別にも記録します。')}
     ${dayNumRow(ds, 'free', '投げたラウンド', 'R')}
     ${ftbRounds(ds).length ? `<div class="sub" style="margin-top:6px">うちボード入力 <b>${ftbRounds(ds).length}</b>R</div>` : ''}
     <h3 class="ftsub">弾かれカウンター（今日）${tipBtn()}</h3>
@@ -1354,6 +1395,11 @@ function freeThrowCardHTML(ds, cls) {
     ${tipNote('ブルに1本も入らなかったラウンドの数。＋を押すと投げたラウンドも＋1、−で一緒に戻します（弾かれた本数は弾かれカウンターで別に数えます）。')}
     ${dayNumRow(ds, 'nobull', 'NO BULL', 'R')}
   </div>`;
+}
+/* ゲーム画面の上部に今日のフリースロー合計とゲーム内ラウンドを小さく表示 */
+function freeRoundChipHTML(ds) {
+  const s = dayNumSplit(ds, 'free');
+  return `<span class="fchip" title="ゲーム外 ${s.out}R / ゲーム内 ${s.inn}R">フリースロー <b>${s.total}R</b><small>ゲーム内 ${s.inn}R</small></span>`;
 }
 /* 各ゲームの画面上部に置く弾かれカウンター（今日の合計を共有） */
 function bounceChipHTML() {
@@ -1554,12 +1600,13 @@ function setStepLabel(st) {
   if ((st.k === 'bull' || st.k === 'crk') && st.target > 0) x += ` ${st.target}点`;
   if (st.k === 'up' && st.target > 0) x += ` ${st.target}R`;
   if (st.k === 'arr') x += ` ${ARR_RULE_LABEL[st.rule || 'double']}・${st.mode && st.mode !== 'random' ? st.mode : 'ランダム'}`;
+  if ((st.k === 'cu' || st.k === 'cri') && st.practice) x += '（練習）';
   return x;
 }
 /* ステップに指定した開始設定を1ゲーム分に持ち回す */
 function setStepOpts(st) {
   return { k: st.k, num: st.num != null ? st.num : null, target: st.target != null ? st.target : null,
-    rule: st.rule || null, mode: st.mode || null };
+    rule: st.rule || null, mode: st.mode || null, ...(st.practice ? { practice: 1 } : {}) };
 }
 function setRunOf(set) {
   const r = DB.setRun;
@@ -1629,7 +1676,7 @@ function setStartNext() {
   saveDB();
   if (cur.k === 'cnu' && typeof cur.num === 'number') { startCnu(cur.num); return; }
   if (cur.k === 'arr') { startArrGame(cur.rule || 'double', cur.mode || 'random'); return; }
-  startGame(cur.k);
+  startGame(cur.k, cur.practice);
 }
 
 /* 結果画面の上に「次のゲーム」または「セット完了の分析」を差し込む */
@@ -1797,6 +1844,8 @@ function openSetEdit(id) {
               ${Object.keys(ARR_RULE_LABEL).map(r => `<option value="${r}" ${(st.rule || 'double') === r ? 'selected' : ''}>${ARR_RULE_LABEL[r]}</option>`).join('')}
             </select>
             <input type="number" class="cnt" min="21" max="180" value="${st.mode && st.mode !== 'random' ? st.mode : ''}" placeholder="ﾗﾝﾀﾞﾑ" onfocus="selAll(this)" onchange="setStepMode('${set.id}',${i},this.value)">` : ''}
+          ${(st.k === 'cu' || st.k === 'cri') ? `<label class="pracTg${st.practice ? ' on' : ''}" title="オンにするとレーティングに反映しない練習モードになります">
+            <input type="checkbox" ${st.practice ? 'checked' : ''} onchange="setStepPractice('${set.id}',${i},this.checked);this.closest('.pracTg').classList.toggle('on',this.checked)">練習</label>` : ''}
           <input type="number" class="cnt" min="1" max="20" value="${st.n || 1}" onfocus="selAll(this)" onchange="setStepN('${set.id}',${i},this.value)">
           <span class="tail">回</span>
           <button onclick="setStepMove('${set.id}',${i},-1)" ${i === 0 ? 'disabled' : ''}>↑</button>
@@ -1832,7 +1881,13 @@ function setStepK(id, i, k) {
   if (k === 'arr') { step.rule = step.rule || 'double'; step.mode = step.mode || 'random'; }
   else { delete step.rule; delete step.mode; }
   if (k !== 'bull' && k !== 'crk' && k !== 'up') delete step.target;
+  if (k !== 'cu' && k !== 'cri') delete step.practice;   // 練習トグルはカウントアップ・クリケットCUだけ
   setsSave();
+}
+function setStepPractice(id, i, v) {
+  const st = setById(id); if (!st) return;
+  if (v) st.steps[i].practice = 1; else delete st.steps[i].practice;
+  saveDB();
 }
 function setStepNum(id, i, v) {
   const st = setById(id); if (!st) return;
@@ -1935,7 +1990,7 @@ function setDel(id) {
   render();
 }
 
-function startGame(type) {
+function startGame(type, practice) {
   if (type === 'up') { startUp(); return; }
   if (type === 'bull') { openBullStart(); return; }
   if (type === 'crk') { openCrkStart(); return; }
@@ -1945,7 +2000,7 @@ function startGame(type) {
   if (type === 'bul') { startBul(); return; }
   if (type === 'rck') { startRck(); return; }
   if (G && !G.fin && gameStarted() && !confirm('進行中のゲームをキャンセルして新しく始めますか？（記録は残りません）')) return;
-  G = { type, steel: STEEL ? 1 : 0, darts: [], confirmed: 0, fin: null, q: qDefault(), qual: [], qTouched: false, qFoc: false, qEditRound: null };
+  G = { type, steel: STEEL ? 1 : 0, darts: [], confirmed: 0, fin: null, q: qDefault(), qual: [], qTouched: false, qFoc: false, qEditRound: null, ...(practice ? { practice: 1 } : {}) };
   M = 1;
   timerStop();
   PAGE = 'play';
@@ -2322,7 +2377,7 @@ function finishGame() {
       id: Date.now() + '-' + Math.floor(Math.random() * 10000),
       date: todayStr(), ts: Date.now(),
       type: 'cnu', num, total: st.total, marks: st.marks, triples: st.triples,
-      dartCount: st.n, target: cnuTarget(num), awards: {}, darts: G.darts, ...(G.steel ? { steel: 1 } : {}),
+       dartCount: st.n, target: cnuTarget(num), awards: detectAwards(G.darts, 'cnu'), darts: G.darts, ...(G.steel ? { steel: 1 } : {}),
     };
     pushGame(game);
     saveDB();
@@ -2364,6 +2419,7 @@ function finishGame() {
     darts: G.darts,
     ord: 1,
     ...(G.steel ? { steel: 1 } : {}),                    // 1投目・2投目・3投目を投げた順に記録したゲームの目印（1投目スタッツの対象）
+    ...(G.practice ? { practice: 1 } : {}),              // 練習モード（レーティング対象外。スタッツには残す）
   };
   pushGame(game);
   saveDB();
@@ -3961,7 +4017,7 @@ function renderBull(v, ds) {
     </div>
     <button class="btn ${filled === 3 ? 'primary' : ''} big confirmbtn" style="margin-top:8px" ${filled === 3 ? '' : 'disabled'} onclick="confirmRound()">✔ ラウンド確定</button>`;
   FLASH = null;
-  // 確定済みラウンドから出たハットトリック/BLACKをその場でカウンターに反映して見せる
+   // 確定済みラウンドから出たアワードをその場でカウンターに反映して見せる
   const liveAwards = detectAwards(G.darts.slice(0, G.confirmed), 'bull');
   const ctr = countersOn(ds);
   for (const k in liveAwards) ctr[k] = (ctr[k] || 0) + liveAwards[k];
@@ -3992,7 +4048,7 @@ function renderBull(v, ds) {
     </div>
     <div>
       <div class="card">
-        ${counterHeadHTML('1ラウンド3投すべてブルならハットトリック（3投ともインブルならBLACKも）を自動でカウントします。')}
+         ${counterHeadHTML('1ラウンドでブル1本はONE BULL、2本はLOW TON、3本はハットトリック（3投ともインブルならBLACKも）を自動でカウントします。')}
         ${counterListHTML(ds, ctr)}
       </div>
       <div class="card">
@@ -4152,6 +4208,8 @@ function renderCnu(v, ds) {
     </div>`;
   FLASH = null;
   const ctr = countersOn(ds);
+  const liveAwards = detectAwards(G.darts.slice(0, G.confirmed), 'cnu');
+  for (const k in liveAwards) ctr[k] = (ctr[k] || 0) + liveAwards[k];
   const memo = (DB.days[ds] && DB.days[ds].memo) || '';
   const mpr = G.darts.length ? st.marks / (G.darts.length / 3) : 0;
   v.innerHTML = `
