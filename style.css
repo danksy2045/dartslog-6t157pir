@@ -227,6 +227,10 @@ input.setname{width:100%;background:var(--card2);color:var(--tx);border:1px soli
 .setedit button{flex:0 0 auto;width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:12px;cursor:pointer;padding:0}
 .setedit button:disabled{opacity:.3}
 .setedit button.del{color:#ff8a80;border-color:#5c3030}
+/* 練習トグル（カウントアップ・クリケットCUのみ。オンでレーティング対象外） */
+.setedit .pracTg{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--sub);background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:5px 9px;cursor:pointer;user-select:none}
+.setedit .pracTg input{width:14px;height:14px;margin:0;accent-color:var(--yel);cursor:pointer}
+.setedit .pracTg.on{color:var(--yel);border-color:var(--yel)}
 
 /* スティール（ハードダーツ）の記録 */
 .steelsw{display:flex;gap:6px;margin-bottom:8px}
@@ -777,12 +781,15 @@ input.dateinput{width:100%;background:var(--card2);color:var(--tx);border:1px so
 .bchip{display:inline-flex;align-items:center;gap:4px;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:2px 4px;font-size:11px;white-space:nowrap}
 .bchip b{color:var(--yel);font-size:13px}
 .bchip button{width:22px;height:22px;border-radius:50%;border:0;background:var(--card);color:var(--tx);font-size:14px;line-height:1;cursor:pointer;padding:0}
+.fchip{display:inline-flex;align-items:center;gap:4px;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:4px 8px;color:var(--sub);font-size:11px;white-space:nowrap}
+.fchip b{color:var(--yel);font-size:13px}
+.fchip small{font-size:11px}
 
 /* ゲーム画面上部: 狭い画面ではボタン群を折り返して潰れないようにする */
 .playhead{gap:6px}
 .playhead>span:first-child{min-width:0}
 .playhead>span:last-child{flex-wrap:wrap;justify-content:flex-end;align-items:center}
-.playhead .btn.small,.playhead .amsw,.playhead .bchip{white-space:nowrap}
+.playhead .btn.small,.playhead .amsw,.playhead .bchip,.playhead .fchip{white-space:nowrap}
 
 .bby{font-size:10px;line-height:1.25;color:var(--sub);text-align:left;max-width:120px}
 .bby br+*{color:var(--yel)}
