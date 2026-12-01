@@ -1415,13 +1415,21 @@ function bncBtnHTML() {
   return `<button class="bnc" onclick="adjDayNum('${ds}','bounce',1)">弾かれ<b>${dayNum(ds, 'bounce')}</b><span class="bm" onclick="event.stopPropagation();adjDayNum('${ds}','bounce',-1)">−</span></button>`;
 }
 /* 画面上部: クリケットCU・クリケナンバーCUは狙い別の内訳だけ小さく表示 */
+/* 本番のカウントアップ・クリケットCU（レーティング対象）では「弾かれ」は1投を消費せずカウントだけ数える */
+function bncCountOnly() { return G && (G.type === 'cu' || G.type === 'cri') && !G.practice; }
 /* カウントアップ・クリケットCU・クリケナンバーCU・アレンジ練習: 弾かれは1投（0点）として入力し、弾かれカウンターも＋1。
-   取り消しは「⌫ 戻す」（その1投と弾かれカウントを一緒に戻す） */
+   取り消しは「⌫ 戻す」（その1投と弾かれカウントを一緒に戻す）。
+   ただし本番のcu/criはスコア入力を妨げずカウントのみ（取り消しはボタン右上の − で） */
 function bncDartBtnHTML() {
-  return `<button class="bnc" onclick="bounceDart()">弾かれ<b>${dayNum(todayStr(), 'bounce')}</b></button>`;
+  const ds = todayStr();
+  const undo = bncCountOnly() ? `<span class="bm" onclick="event.stopPropagation();adjDayNum('${ds}','bounce',-1)">−</span>` : '';
+  return `<button class="bnc" onclick="bounceDart()">弾かれ<b>${dayNum(ds, 'bounce')}</b>${undo}</button>`;
 }
 function bounceDart() {
   if (!G || G.fin) return;
+  // 本番のカウントアップ・クリケットCU: 1投を消費せず弾かれカウントだけ＋1（スコア入力はそのまま続けられる）
+  if (bncCountOnly()) { adjDayNum(todayStr(), 'bounce', 1); return; }
+  // 練習のcu/cri、およびクリケナンバーCU・アレンジ練習: 従来どおり0点の1投として記録
   if (G.type === 'arr') { if (G.done) return; arrHit(0, 0, { bo: 1 }); }
   else {
     if (G.darts.length - (G.confirmed || 0) >= 3) return;
@@ -1429,6 +1437,22 @@ function bounceDart() {
     hit(0, 0, G.type === 'cu' && DB.settings.analysisMode ? { am: 1, bo: 1 } : { bo: 1 });
   }
   adjDayNum(todayStr(), 'bounce', 1);
+}
+/* スコア入力画面の本番／練習トグル（cu/cri のみ。レーティング反映の有無。入力開始後はロック） */
+function modeToggleHTML() {
+  if (!G || (G.type !== 'cu' && G.type !== 'cri')) return '';
+  const locked = (G.darts.length || 0) > 0;
+  const prac = !!G.practice;
+  return `<span class="modetg${locked ? ' locked' : ''}" title="${locked ? '入力中は本番／練習を切り替えできません' : '本番＝レーティングに反映／練習＝反映しない（タップで切替）'}">`
+    + `<button class="prod${!prac ? ' on' : ''}"${locked ? ' disabled' : ''} onclick="setGamePractice(0)">本番</button>`
+    + `<button class="prac${prac ? ' on' : ''}"${locked ? ' disabled' : ''} onclick="setGamePractice(1)">練習</button>`
+    + `</span>`;
+}
+function setGamePractice(v) {
+  if (!G || G.fin) return;
+  if ((G.darts.length || 0) > 0) return;   // スコア入力開始後は切替不可
+  if (v) G.practice = 1; else delete G.practice;
+  render();
 }
 function bounceInfoHTML() {
   if (!G || (G.type !== 'cri' && G.type !== 'cnu')) return '';
@@ -3948,7 +3972,7 @@ function renderPlay() {
 
   v.innerHTML = `
   <div class="playhead">
-    <span style="font-weight:700">${steelBadge(G.steel)}${TYPE_LABEL[type]}　<span class="sub">R${rIdx + 1}/8${type === 'cri' ? '・狙い ' + CRI_TGT_LABEL[Math.min(rIdx, 7)] : ''}・${fmtDate(ds)}</span></span>
+    <span style="font-weight:700">${steelBadge(G.steel)}${TYPE_LABEL[type]}${modeToggleHTML()}　<span class="sub">R${rIdx + 1}/8${type === 'cri' ? '・狙い ' + CRI_TGT_LABEL[Math.min(rIdx, 7)] : ''}・${fmtDate(ds)}</span></span>
     <span style="display:flex;gap:6px">
       ${bounceInfoHTML()}
       <button class="btn small panelbtn" onclick="openQualNow()">★ 評価</button>

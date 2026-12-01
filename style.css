@@ -934,6 +934,14 @@ button.bnc{position:relative;background:#3b3220!important;border-color:rgba(244,
 button.bnc b{display:block;font-size:15px;color:var(--tx)}
 button.bnc .bm{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--tx);font-size:13px;line-height:18px;text-align:center;font-weight:700}
 .bulbtns button.bnc{padding:6px 0}
+/* 本番／練習トグル（cu/criのスコア入力画面。本番=レーティング反映=緑／練習=反映なし=黄。入力開始後はロック） */
+.modetg{display:inline-flex;vertical-align:middle;margin-left:8px;border:1px solid var(--line);border-radius:999px;overflow:hidden;font-size:11px;font-weight:700}
+.modetg button{border:0;background:var(--card2);color:var(--sub);padding:3px 11px;font-size:11px;font-weight:700;line-height:1.4;cursor:pointer}
+.modetg button.on.prod{background:var(--green);color:#07160d}
+.modetg button.on.prac{background:var(--yel);color:#1a1200}
+.modetg.locked button{cursor:default}
+.modetg.locked button:not(.on){opacity:.45}
+.modetg.locked::after{content:"🔒";font-size:10px;align-self:center;padding:0 6px 0 2px}
 
 .awline{margin-top:8px;font-size:12px;line-height:1.7;word-break:keep-all}
 
