@@ -1,4 +1,4 @@
-const CACHE = 'dartslog-v67';
+const CACHE = 'dartslog-v68';
 const ASSETS = [
   './',
   './index.html',
