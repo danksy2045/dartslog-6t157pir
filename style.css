@@ -943,6 +943,17 @@ button.bnc .bm{position:absolute;top:-6px;right:-6px;width:20px;height:20px;bord
 .sc-btn .num{font-size:48px;font-weight:800;line-height:1}
 .sc-btn .minus{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--tx);font-size:24px;line-height:42px;text-align:center;font-weight:700}
 .sc-btn .minus:active{background:var(--line)}
+/* 簡易TRIPLEカウント: BEDの折り畳み（デフォルトは閉じていて小さめ） */
+.sc-bedwrap{margin-top:14px}
+.sc-bed-head{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:13px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sc-bed-head i{font-size:11px;color:var(--sub)}
+.sc-bedgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.sc-bedbtn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:84px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--tx);cursor:pointer;padding:10px 8px;-webkit-tap-highlight-color:transparent}
+.sc-bedbtn:active{transform:scale(.97)}
+.sc-bedbtn .lbl{font-size:13px;font-weight:700}
+.sc-bedbtn .num{font-size:24px;font-weight:800;line-height:1}
+.sc-bedbtn .minus{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--tx);font-size:16px;line-height:26px;text-align:center;font-weight:700}
+.sc-bedbtn .minus:active{background:var(--line)}
 /* 本番／練習トグル（cu/criのスコア入力画面。本番=レーティング反映=緑／練習=反映なし=黄。入力開始後はロック） */
 .modetg{display:inline-flex;vertical-align:middle;margin-left:8px;border:1px solid var(--line);border-radius:999px;overflow:hidden;font-size:11px;font-weight:700}
 .modetg button{border:0;background:var(--card2);color:var(--sub);padding:3px 11px;font-size:11px;font-weight:700;line-height:1.4;cursor:pointer}
