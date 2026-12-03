@@ -1401,6 +1401,36 @@ function freeRoundChipHTML(ds) {
   const s = dayNumSplit(ds, 'free');
   return `<span class="fchip" title="ゲーム外 ${s.out}R / ゲーム内 ${s.inn}R">フリースロー <b>${s.total}R</b><small>ゲーム内 ${s.inn}R</small></span>`;
 }
+/* ================= 簡易カウントモード =================
+   フリースロー中に NO BULL / ONE BULL / LOW TON / ハットトリック を、
+   画面いっぱいの大きなボタンでタップ集計する。小さな＋ボタンを押さずに数えられる。 */
+function scOn() { return !!DB.settings.simpleCount; }
+function setSimpleCount(on) { DB.settings.simpleCount = !!on; saveDB(); render(); }
+/* nobull は dayNum 系、onebull/lowton/hat はアワード系。どちらも「投げたラウンド」を連動加算する既存処理に乗せる */
+function scAdj(k, v) {
+  const ds = todayStr();
+  if (k === 'nobull') adjDayNum(ds, 'nobull', v);
+  else adjCounter(ds, k, v);
+}
+function simpleCountHTML(ds) {
+  const ctr = countersOn(ds);
+  const items = [
+    ['nobull',  'NO BULL',        dayNumSplit(ds, 'nobull').total, 'var(--red)'],
+    ['onebull', 'ONE BULL',       Number(ctr.onebull) || 0,        'var(--blue)'],
+    ['lowton',  'LOW TON',        Number(ctr.lowton) || 0,         'var(--yel)'],
+    ['hat',     'HAT TRICK',      Number(ctr.hat) || 0,            'var(--green)'],
+  ];
+  return `<div class="card sccard">
+    <div class="sub center" style="margin-bottom:10px">タップで ＋1 ／ 右上の − で取り消し。押すと「投げたラウンド」も一緒に数えます。</div>
+    <div class="simplecount">
+      ${items.map(([k, label, n, color]) => `<button class="sc-btn" style="--sc:${color}" onclick="scAdj('${k}',1)">
+        <span class="minus" onclick="event.stopPropagation();scAdj('${k}',-1)">−</span>
+        <span class="lbl">${label}</span>
+        <b class="num">${n}</b>
+      </button>`).join('')}
+    </div>
+  </div>`;
+}
 /* 各ゲームの画面上部に置く弾かれカウンター（今日の合計を共有） */
 function bounceChipHTML() {
   const ds = todayStr();
@@ -3755,15 +3785,20 @@ function renderPlaySelect(v, ds) {
   const hide = DB.settings.hide || {};
   const ftAll = ftbOn() ? ftbAllHTML(ds) : '';
   const ftBull = STEEL ? '' : ftBullCardHTML(ds, 'colstart');   // 広い画面では右カラムの先頭（スティール選択中は出さない）
-  v.innerHTML = `
+  const simple = scOn();
+  const headHTML = `
   <h2 style="display:flex;align-items:center;justify-content:space-between;gap:8px">
     <span>${fmtDate(ds)} のプレイ${DB.settings.dateOverride ? ' <span class="badge part">手動日付</span>' : ''}</span>
-    <span style="display:flex;align-items:center;gap:6px;flex-shrink:0;white-space:nowrap">
-      <button class="amsw amsw-head${ftbOn() ? ' on' : ''}" onclick="setFtBoardTap(${!ftbOn()})"><i></i>ボード入力β</button>
-      ${steelView() ? '' : `<button class="amsw amsw-head${hbView() ? ' on' : ''}" onclick="setCtrMode('${hbView() ? 'award' : 'hard'}')"><i></i>ハード盤</button>`}
+    <span style="display:flex;align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">
+      <button class="amsw amsw-head${simple ? ' on' : ''}" onclick="setSimpleCount(${!simple})"><i></i>簡易カウント</button>
+      ${simple ? '' : `<button class="amsw amsw-head${ftbOn() ? ' on' : ''}" onclick="setFtBoardTap(${!ftbOn()})"><i></i>ボード入力β</button>
+      ${steelView() ? '' : `<button class="amsw amsw-head${hbView() ? ' on' : ''}" onclick="setCtrMode('${hbView() ? 'award' : 'hard'}')"><i></i>ハード盤</button>`}`}
       <button class="btn small" style="margin:0" onclick="openDateChange()">📅 日付変更</button>
     </span>
-  </h2>
+  </h2>`;
+  // 簡易カウントモード: 画面をたたんで大きなボタンだけを出す
+  if (simple) { v.innerHTML = headHTML + simpleCountHTML(ds); return; }
+  v.innerHTML = headHTML + `
   <div class="card${STEEL ? ' steelcard' : ''}">
     <div class="steelsw">
       <button class="${STEEL ? '' : 'on'}" onclick="setSteel(false)">🟢 ソフト</button>

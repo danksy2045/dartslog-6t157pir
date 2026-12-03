@@ -934,6 +934,15 @@ button.bnc{position:relative;background:#3b3220!important;border-color:rgba(244,
 button.bnc b{display:block;font-size:15px;color:var(--tx)}
 button.bnc .bm{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--tx);font-size:13px;line-height:18px;text-align:center;font-weight:700}
 .bulbtns button.bnc{padding:6px 0}
+/* 簡易カウントモード: フリースロー中に NO BULL / ONE BULL / LOW TON / ハットトリック を大きなボタンで集計 */
+.sccard{padding:14px}
+.simplecount{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sc-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:40vh;max-height:260px;border-radius:18px;border:2px solid var(--sc,var(--line));background:var(--card2);color:var(--tx);cursor:pointer;padding:18px;-webkit-tap-highlight-color:transparent}
+.sc-btn:active{transform:scale(.97)}
+.sc-btn .lbl{font-size:17px;font-weight:800;letter-spacing:.5px;color:var(--sc,var(--tx))}
+.sc-btn .num{font-size:48px;font-weight:800;line-height:1}
+.sc-btn .minus{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--tx);font-size:24px;line-height:42px;text-align:center;font-weight:700}
+.sc-btn .minus:active{background:var(--line)}
 /* 本番／練習トグル（cu/criのスコア入力画面。本番=レーティング反映=緑／練習=反映なし=黄。入力開始後はロック） */
 .modetg{display:inline-flex;vertical-align:middle;margin-left:8px;border:1px solid var(--line);border-radius:999px;overflow:hidden;font-size:11px;font-weight:700}
 .modetg button{border:0;background:var(--card2);color:var(--sub);padding:3px 11px;font-size:11px;font-weight:700;line-height:1.4;cursor:pointer}
