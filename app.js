@@ -993,9 +993,12 @@ function render() {
    ブル本数 = ONE BULL×1 + LOW TON×2 + HIGH TON×2 + ハットトリック×3（BLACKはハットに含まれるので数えない）
    ブル率 = ブル本数 ÷（ラウンド×3）。想定レーティングは 01 基準 PPR = 30 + 1.2×ブル率 から換算（目安） */
 function ftBullOf(ds) {
-  const r = dayNumSplit(ds, 'free').out;
   const a = awardSplit(ds, false).out;
   const n = k => Number(a[k]) || 0;
+  // 投げたラウンド（ゲーム外）から、TRIPLE・NO TRIPLE・BED で数えたトリプル練習のラウンドを除いた分だけをブル率の母数にする
+  // （BEDはアワードカウンターで数える＝ゲーム外分は押したとき投げたラウンドにも＋1されているので、ここで同数を差し引く）
+  const bed = n('bed20') + n('bed19') + n('bed18') + n('bed17') + n('bed16') + n('bed15');
+  const r = Math.max(0, dayNumSplit(ds, 'free').out - dayNum(ds, 'triple') - dayNum(ds, 'notriple') - bed);
   const one = n('onebull'), two = n('lowton') + n('highton'), hat = n('hat');
   return { rounds: r, bulls: one + two * 2 + hat * 3, one, two, hat };
 }
@@ -1361,10 +1364,11 @@ function saveAndRefreshDay(ds) {
     if (m2 && top) m2.scrollTop = top;
   } else render();
 }
-/* NO BULL（ブルが1本も入らなかったラウンド）は1R投げた記録でもあるので、投げたラウンドも一緒に増減する */
+/* NO BULL（ブルが1本も入らなかったラウンド）・TRIPLE・NO TRIPLE は1R投げた記録でもあるので、投げたラウンドも一緒に増減する
+   （TRIPLE・NO TRIPLE はトリプル練習用。投げたラウンドには入れるが、フリースローのブル率の計算には含めない） */
 function adjDayNum(ds, k, v) {
   if (!dayNumApply(ds, k, v)) return;
-  if (k === 'nobull') dayNumApply(ds, 'free', v);
+  if (k === 'nobull' || k === 'triple' || k === 'notriple') dayNumApply(ds, 'free', v);
   saveAndRefreshDay(ds);
 }
 /* フリースローの画面（ゲームを始めていないプレイ画面）か。ここで押したアワードは投げたラウンドも＋1する */
@@ -1379,8 +1383,18 @@ function dayNumRow(ds, k, label, unit) {
     <button onclick="adjDayNum('${ds}','${k}',1)">＋</button>
   </div>`;
 }
-/* フリースロー・弾かれ・NO BULLの3カウンターを1枚のカードにまとめる。
-   横向き（折り畳みを開いたときなど）の低い画面でも、カード3枚分の余白を節約してスクロールなしで見えやすくする */
+/* 内訳（ゲーム外/ゲーム内）を持たない単純な日別カウンターの行（TRIPLE・NO TRIPLE 用） */
+function dayNumRowSimple(ds, k, label, unit) {
+  const v = dayNum(ds, k), u = unit || '';
+  return `<div class="ctr-row big">
+    <span class="name">${label}</span>
+    <button onclick="adjDayNum('${ds}','${k}',-1)">−</button>
+    <span class="cnt">${v}${u}</span>
+    <button onclick="adjDayNum('${ds}','${k}',1)">＋</button>
+  </div>`;
+}
+/* フリースロー・弾かれ・NO BULL・TRIPLE・NO TRIPLEのカウンターを1枚のカードにまとめる。
+   横向き（折り畳みを開いたときなど）の低い画面でも、カード分の余白を節約してスクロールなしで見えやすくする */
 function freeThrowCardHTML(ds, cls) {
   return `<div class="card ftctr${cls ? ' ' + cls : ''}">
     <h3>フリースローカウンター（今日）${tipBtn()}</h3>
@@ -1394,6 +1408,12 @@ function freeThrowCardHTML(ds, cls) {
     <h3 class="ftsub">NO BULLカウンター（今日）${tipBtn()}</h3>
     ${tipNote('ブルに1本も入らなかったラウンドの数。＋を押すと投げたラウンドも＋1、−で一緒に戻します（弾かれた本数は弾かれカウンターで別に数えます）。')}
     ${dayNumRow(ds, 'nobull', 'NO BULL', 'R')}
+    <h3 class="ftsub">TRIPLEカウンター（今日）${tipBtn()}</h3>
+    ${tipNote('トリプルリングに入ったラウンドの数（トリプル練習用）。＋を押すと投げたラウンドも＋1、−で一緒に戻します。投げたラウンドには入れますが、フリースローのブル率の計算には含めません。')}
+    ${dayNumRowSimple(ds, 'triple', 'TRIPLE', 'R')}
+    <h3 class="ftsub">NO TRIPLEカウンター（今日）${tipBtn()}</h3>
+    ${tipNote('トリプルに1本も入らなかったラウンドの数（トリプル練習用）。＋を押すと投げたラウンドも＋1、−で一緒に戻します。投げたラウンドには入れますが、フリースローのブル率の計算には含めません。')}
+    ${dayNumRowSimple(ds, 'notriple', 'NO TRIPLE', 'R')}
   </div>`;
 }
 /* ゲーム画面の上部に今日のフリースロー合計とゲーム内ラウンドを小さく表示 */
@@ -1405,13 +1425,19 @@ function freeRoundChipHTML(ds) {
    フリースロー中に NO BULL / ONE BULL / LOW TON / ハットトリック を、
    画面いっぱいの大きなボタンでタップ集計する。小さな＋ボタンを押さずに数えられる。 */
 function scOn() { return !!DB.settings.simpleCount; }
-function setSimpleCount(on) { DB.settings.simpleCount = !!on; saveDB(); render(); }
-/* nobull は dayNum 系、onebull/lowton/hat はアワード系。どちらも「投げたラウンド」を連動加算する既存処理に乗せる */
+function scTripleOn() { return !!DB.settings.simpleTriple; }
+/* 簡易カウントと簡易TRIPLEカウントは同時には出さない。どちらかを付けたら他方は消す */
+function setSimpleCount(on) { DB.settings.simpleCount = !!on; if (on) DB.settings.simpleTriple = false; saveDB(); render(); }
+function setSimpleTriple(on) { DB.settings.simpleTriple = !!on; if (on) DB.settings.simpleCount = false; saveDB(); render(); }
+/* nobull/triple/notriple は dayNum 系、onebull/lowton/hat・BED はアワード系。どちらも「投げたラウンド」を連動加算する既存処理に乗せる */
 function scAdj(k, v) {
   const ds = todayStr();
-  if (k === 'nobull') adjDayNum(ds, 'nobull', v);
+  if (k === 'nobull' || k === 'triple' || k === 'notriple') adjDayNum(ds, k, v);
   else adjCounter(ds, k, v);
 }
+/* 簡易TRIPLEカウント画面のBED折り畳みの開閉状態（保存せず、セッション中だけ保持。再描画でも閉じないように） */
+let SC_BED_OPEN = false;
+function toggleScBed() { SC_BED_OPEN = !SC_BED_OPEN; render(); }
 function simpleCountHTML(ds) {
   const ctr = countersOn(ds);
   const items = [
@@ -1428,6 +1454,38 @@ function simpleCountHTML(ds) {
         <span class="lbl">${label}</span>
         <b class="num">${n}</b>
       </button>`).join('')}
+    </div>
+  </div>`;
+}
+/* 簡易TRIPLEカウント画面: TRIPLE / NO TRIPLE の大ボタン。BEDは折り畳みで小さめに（アワードカウンターと同じ記録） */
+function simpleTripleHTML(ds) {
+  const ctr = countersOn(ds);
+  const items = [
+    ['triple',   'TRIPLE',    dayNum(ds, 'triple'),   'var(--green)'],
+    ['notriple', 'NO TRIPLE', dayNum(ds, 'notriple'), 'var(--red)'],
+  ];
+  const beds = COUNTERS.filter(c => /^bed/.test(c.k));
+  return `<div class="card sccard">
+    <div class="sub center" style="margin-bottom:10px">タップで ＋1 ／ 右上の − で取り消し。押すと「投げたラウンド」も一緒に数えます。TRIPLE・NO TRIPLE・BED はフリースローのブル率には入れません。</div>
+    <div class="simplecount">
+      ${items.map(([k, label, n, color]) => `<button class="sc-btn" style="--sc:${color}" onclick="scAdj('${k}',1)">
+        <span class="minus" onclick="event.stopPropagation();scAdj('${k}',-1)">−</span>
+        <span class="lbl">${label}</span>
+        <b class="num">${n}</b>
+      </button>`).join('')}
+    </div>
+    <div class="sc-bedwrap">
+      <button class="sc-bed-head${SC_BED_OPEN ? ' open' : ''}" onclick="toggleScBed()">
+        <span>BED（トリプル3本）を記録</span><i>${SC_BED_OPEN ? '▲' : '▼'}</i>
+      </button>
+      ${SC_BED_OPEN ? `<div class="sub center" style="margin:2px 0 8px">アワードカウンターと同じ記録です（投げたラウンドにも＋1）。ブル率には入れません。</div>
+      <div class="sc-bedgrid">
+        ${beds.map(c => `<button class="sc-bedbtn" onclick="scAdj('${c.k}',1)">
+          <span class="minus" onclick="event.stopPropagation();scAdj('${c.k}',-1)">−</span>
+          <span class="lbl">${c.label.replace(' BED', '')}</span>
+          <b class="num">${Number(ctr[c.k]) || 0}</b>
+        </button>`).join('')}
+      </div>` : ''}
     </div>
   </div>`;
 }
@@ -3786,18 +3844,22 @@ function renderPlaySelect(v, ds) {
   const ftAll = ftbOn() ? ftbAllHTML(ds) : '';
   const ftBull = STEEL ? '' : ftBullCardHTML(ds, 'colstart');   // 広い画面では右カラムの先頭（スティール選択中は出さない）
   const simple = scOn();
+  const simpleT = scTripleOn();
   const headHTML = `
-  <h2 style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+  <h2 style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
     <span>${fmtDate(ds)} のプレイ${DB.settings.dateOverride ? ' <span class="badge part">手動日付</span>' : ''}</span>
-    <span style="display:flex;align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">
+    <span style="display:flex;align-items:center;gap:6px;flex-shrink:1;min-width:0;flex-wrap:wrap;justify-content:flex-end">
       <button class="amsw amsw-head${simple ? ' on' : ''}" onclick="setSimpleCount(${!simple})"><i></i>簡易カウント</button>
-      ${simple ? '' : `<button class="amsw amsw-head${ftbOn() ? ' on' : ''}" onclick="setFtBoardTap(${!ftbOn()})"><i></i>ボード入力β</button>
+      <button class="amsw amsw-head${simpleT ? ' on' : ''}" onclick="setSimpleTriple(${!simpleT})"><i></i>簡易TRIPLE</button>
+      ${(simple || simpleT) ? '' : `<button class="amsw amsw-head${ftbOn() ? ' on' : ''}" onclick="setFtBoardTap(${!ftbOn()})"><i></i>ボード入力β</button>
       ${steelView() ? '' : `<button class="amsw amsw-head${hbView() ? ' on' : ''}" onclick="setCtrMode('${hbView() ? 'award' : 'hard'}')"><i></i>ハード盤</button>`}`}
       <button class="btn small" style="margin:0" onclick="openDateChange()">📅 日付変更</button>
     </span>
   </h2>`;
   // 簡易カウントモード: 画面をたたんで大きなボタンだけを出す
   if (simple) { v.innerHTML = headHTML + simpleCountHTML(ds); return; }
+  // 簡易TRIPLEカウントモード: TRIPLE / NO TRIPLE の大ボタン（BEDは折り畳み）
+  if (simpleT) { v.innerHTML = headHTML + simpleTripleHTML(ds); return; }
   v.innerHTML = headHTML + `
   <div class="card${STEEL ? ' steelcard' : ''}">
     <div class="steelsw">
@@ -6533,6 +6595,9 @@ function openDay(ds) {
         ${ftbRounds(ds).length ? `<div class="sub" style="margin:-2px 0 6px">うちボード入力 <b>${ftbRounds(ds).length}</b>R</div>` : ''}
         ${dayNumRow(ds, 'bounce', '弾かれた数', '本')}
         ${bounceByText(ds) ? `<div class="sub" style="margin-top:6px">狙い別: <b>${bounceByText(ds)}</b></div>` : ''}
+        ${(dayNum(ds, 'triple') || dayNum(ds, 'notriple')) ? `${dayNumRowSimple(ds, 'triple', 'TRIPLE', 'R')}
+        ${dayNumRowSimple(ds, 'notriple', 'NO TRIPLE', 'R')}
+        <div class="sub" style="margin-top:6px">TRIPLE・NO TRIPLE は投げたラウンドに含みますが、ブル率には入れていません。</div>` : ''}
       </div>
       <div class="card">
         <h3>アワードカウンター</h3>
