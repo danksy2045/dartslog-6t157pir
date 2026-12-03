@@ -3846,9 +3846,9 @@ function renderPlaySelect(v, ds) {
   const simple = scOn();
   const simpleT = scTripleOn();
   const headHTML = `
-  <h2 style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+  <h2 style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
     <span>${fmtDate(ds)} のプレイ${DB.settings.dateOverride ? ' <span class="badge part">手動日付</span>' : ''}</span>
-    <span style="display:flex;align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">
+    <span style="display:flex;align-items:center;gap:6px;flex-shrink:1;min-width:0;flex-wrap:wrap;justify-content:flex-end">
       <button class="amsw amsw-head${simple ? ' on' : ''}" onclick="setSimpleCount(${!simple})"><i></i>簡易カウント</button>
       <button class="amsw amsw-head${simpleT ? ' on' : ''}" onclick="setSimpleTriple(${!simpleT})"><i></i>簡易TRIPLE</button>
       ${(simple || simpleT) ? '' : `<button class="amsw amsw-head${ftbOn() ? ' on' : ''}" onclick="setFtBoardTap(${!ftbOn()})"><i></i>ボード入力β</button>
