@@ -993,10 +993,12 @@ function render() {
    ブル本数 = ONE BULL×1 + LOW TON×2 + HIGH TON×2 + ハットトリック×3（BLACKはハットに含まれるので数えない）
    ブル率 = ブル本数 ÷（ラウンド×3）。想定レーティングは 01 基準 PPR = 30 + 1.2×ブル率 から換算（目安） */
 function ftBullOf(ds) {
-  // 投げたラウンド（ゲーム外）から、TRIPLE・NO TRIPLE で数えたトリプル練習のラウンドを除いた分だけをブル率の母数にする
-  const r = Math.max(0, dayNumSplit(ds, 'free').out - dayNum(ds, 'triple') - dayNum(ds, 'notriple'));
   const a = awardSplit(ds, false).out;
   const n = k => Number(a[k]) || 0;
+  // 投げたラウンド（ゲーム外）から、TRIPLE・NO TRIPLE・BED で数えたトリプル練習のラウンドを除いた分だけをブル率の母数にする
+  // （BEDはアワードカウンターで数える＝ゲーム外分は押したとき投げたラウンドにも＋1されているので、ここで同数を差し引く）
+  const bed = n('bed20') + n('bed19') + n('bed18') + n('bed17') + n('bed16') + n('bed15');
+  const r = Math.max(0, dayNumSplit(ds, 'free').out - dayNum(ds, 'triple') - dayNum(ds, 'notriple') - bed);
   const one = n('onebull'), two = n('lowton') + n('highton'), hat = n('hat');
   return { rounds: r, bulls: one + two * 2 + hat * 3, one, two, hat };
 }
@@ -1464,7 +1466,7 @@ function simpleTripleHTML(ds) {
   ];
   const beds = COUNTERS.filter(c => /^bed/.test(c.k));
   return `<div class="card sccard">
-    <div class="sub center" style="margin-bottom:10px">タップで ＋1 ／ 右上の − で取り消し。押すと「投げたラウンド」も一緒に数えます。TRIPLE・NO TRIPLE はフリースローのブル率には入れません。</div>
+    <div class="sub center" style="margin-bottom:10px">タップで ＋1 ／ 右上の − で取り消し。押すと「投げたラウンド」も一緒に数えます。TRIPLE・NO TRIPLE・BED はフリースローのブル率には入れません。</div>
     <div class="simplecount">
       ${items.map(([k, label, n, color]) => `<button class="sc-btn" style="--sc:${color}" onclick="scAdj('${k}',1)">
         <span class="minus" onclick="event.stopPropagation();scAdj('${k}',-1)">−</span>
@@ -1476,7 +1478,7 @@ function simpleTripleHTML(ds) {
       <button class="sc-bed-head${SC_BED_OPEN ? ' open' : ''}" onclick="toggleScBed()">
         <span>BED（トリプル3本）を記録</span><i>${SC_BED_OPEN ? '▲' : '▼'}</i>
       </button>
-      ${SC_BED_OPEN ? `<div class="sub center" style="margin:2px 0 8px">アワードカウンターと同じ記録です（投げたラウンドにも＋1）。</div>
+      ${SC_BED_OPEN ? `<div class="sub center" style="margin:2px 0 8px">アワードカウンターと同じ記録です（投げたラウンドにも＋1）。ブル率には入れません。</div>
       <div class="sc-bedgrid">
         ${beds.map(c => `<button class="sc-bedbtn" onclick="scAdj('${c.k}',1)">
           <span class="minus" onclick="event.stopPropagation();scAdj('${c.k}',-1)">−</span>
