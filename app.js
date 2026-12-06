@@ -12,7 +12,7 @@ const COUNTERS = [
   { k: 'bed16',    label: 'T16 BED',               auto: '1RでT16×3' },
   { k: 'bed15',    label: 'T15 BED',               auto: '1RでT15×3' },
   { k: 'black',    label: 'BLACK（D-BULL×3）',     auto: '1RでD-BULL3本（ハットにも+1）' },
-  { k: 'highton',  label: 'HIGH TON',              auto: 'カウントアップで1R151点以上（ブル3本を除く）', big: true },
+  { k: 'highton',  label: 'HIGH TON',              auto: 'カウントアップで1R151点以上（ブル3本を除く）' },
   { k: 'm9',       label: '9マーク',               auto: 'クリケットCU・クリケナンバーCUで1R9マーク' },
   { k: 'wh',       label: 'WHITE HORSE',           auto: '1Rで異なる3ナンバーのトリプル(15〜20)' },
   { k: 'irr7',     label: '変則7マーク',           auto: null },
@@ -998,7 +998,8 @@ function ftBullOf(ds) {
   // 投げたラウンド（ゲーム外）から、TRIPLE・NO TRIPLE・BED で数えたトリプル練習のラウンドを除いた分だけをブル率の母数にする
   // （BEDはアワードカウンターで数える＝ゲーム外分は押したとき投げたラウンドにも＋1されているので、ここで同数を差し引く）
   const bed = n('bed20') + n('bed19') + n('bed18') + n('bed17') + n('bed16') + n('bed15');
-  const r = Math.max(0, dayNumSplit(ds, 'free').out - dayNum(ds, 'triple') - dayNum(ds, 'notriple') - bed);
+  // 新モデル（ターゲット別トリプル練習）の n0+n1+n2 ラウンドも母数から除外（n3 は上の bed 差し引きでカバー）
+  const r = Math.max(0, dayNumSplit(ds, 'free').out - dayNum(ds, 'triple') - dayNum(ds, 'notriple') - bed - triNon3Rounds(ds));
   const one = n('onebull'), two = n('lowton') + n('highton'), hat = n('hat');
   return { rounds: r, bulls: one + two * 2 + hat * 3, one, two, hat };
 }
@@ -1408,12 +1409,9 @@ function freeThrowCardHTML(ds, cls) {
     <h3 class="ftsub">NO BULLカウンター（今日）${tipBtn()}</h3>
     ${tipNote('ブルに1本も入らなかったラウンドの数。＋を押すと投げたラウンドも＋1、−で一緒に戻します（弾かれた本数は弾かれカウンターで別に数えます）。')}
     ${dayNumRow(ds, 'nobull', 'NO BULL', 'R')}
-    <h3 class="ftsub">TRIPLEカウンター（今日）${tipBtn()}</h3>
-    ${tipNote('トリプルリングに入ったラウンドの数（トリプル練習用）。＋を押すと投げたラウンドも＋1、−で一緒に戻します。投げたラウンドには入れますが、フリースローのブル率の計算には含めません。')}
-    ${dayNumRowSimple(ds, 'triple', 'TRIPLE', 'R')}
-    <h3 class="ftsub">NO TRIPLEカウンター（今日）${tipBtn()}</h3>
-    ${tipNote('トリプルに1本も入らなかったラウンドの数（トリプル練習用）。＋を押すと投げたラウンドも＋1、−で一緒に戻します。投げたラウンドには入れますが、フリースローのブル率の計算には含めません。')}
-    ${dayNumRowSimple(ds, 'notriple', 'NO TRIPLE', 'R')}
+    <h3 class="ftsub">トリプル練習（今日）${tipBtn()}</h3>
+    ${tipNote('狙ったターゲット(20〜15)のトリプルに何本入ったかを、上部の「簡易TRIPLE」で記録します。THREE TRIPLE は BED＋9マークを自動記録。トリプル練習のラウンドは投げたラウンドに含みますが、フリースローのブル率には入れません。')}
+    ${triSummaryHTML(ds)}
   </div>`;
 }
 /* ゲーム画面の上部に今日のフリースロー合計とゲーム内ラウンドを小さく表示 */
@@ -1435,6 +1433,69 @@ function scAdj(k, v) {
   if (k === 'nobull' || k === 'triple' || k === 'notriple') adjDayNum(ds, k, v);
   else adjCounter(ds, k, v);
 }
+/* ===== トリプル練習（ターゲット別 0/1/2/3本）=====
+   1ラウンド3投で、選んだターゲット(20〜15)のトリプルに何本入ったかを NO/ONE/TWO/THREE で記録。
+   THREE TRIPLE = そのターゲットのトリプル3本 = BED＋9マークを自動でアワードカウンターに加算。
+   各ラウンドは「投げたラウンド」に連動加算するが、フリースローのブル率の母数には入れない。 */
+const TRI_TARGETS = ['20', '19', '18', '17', '16', '15'];
+const TRI_CATS = [
+  ['n0', 'NO TRIPLE',    'var(--red)'],
+  ['n1', 'ONE TRIPLE',   'var(--yel)'],
+  ['n2', 'TWO TRIPLE',   'var(--blue)'],
+  ['n3', 'THREE TRIPLE', 'var(--green)'],
+];
+function triTargetCur() { const t = String(DB.settings.triTarget || '20'); return TRI_TARGETS.includes(t) ? t : '20'; }
+function setTriTarget(t) { DB.settings.triTarget = String(t); saveDB(); render(); }
+function triCell(ds, t) {
+  const e = (DB.days[ds] && DB.days[ds].tri && DB.days[ds].tri[t]) || {};
+  return { n0: +e.n0 || 0, n1: +e.n1 || 0, n2: +e.n2 || 0, n3: +e.n3 || 0 };
+}
+/* 1ラウンド分の集計（ラウンド数・総トリプル本数・投数・トリプル率） */
+function triStat(c) {
+  const rounds = c.n0 + c.n1 + c.n2 + c.n3;
+  const triples = c.n1 + c.n2 * 2 + c.n3 * 3;
+  const darts = rounds * 3;
+  return { rounds, triples, darts, rate: darts ? triples / darts * 100 : 0 };
+}
+/* その日の全ターゲット合計（新モデル） */
+function triAllCell(ds) {
+  const s = { n0: 0, n1: 0, n2: 0, n3: 0 };
+  TRI_TARGETS.forEach(t => { const c = triCell(ds, t); s.n0 += c.n0; s.n1 += c.n1; s.n2 += c.n2; s.n3 += c.n3; });
+  return s;
+}
+/* ブル率の母数から差し引く「新モデルの n0+n1+n2 ラウンド」。n3 は BED 差し引きでカバーされる */
+function triNon3Rounds(ds) { const s = triAllCell(ds); return s.n0 + s.n1 + s.n2; }
+/* 1ラウンド記録（±1）。投げたラウンドに連動。n3 はそのターゲットの BED＋9マークを自動で加減 */
+function triAdj(ds, t, cat, v) {
+  const c = triCell(ds, t);
+  if (v < 0 && (c[cat] || 0) <= 0) return;
+  if (v < 0 && dayNum(ds, 'free') <= 0) return;
+  const d = day(ds);
+  d.tri = d.tri || {};
+  d.tri[t] = d.tri[t] || { n0: 0, n1: 0, n2: 0, n3: 0 };
+  d.tri[t][cat] = Math.max(0, (d.tri[t][cat] || 0) + v);
+  dayNumApply(ds, 'free', v);
+  if (cat === 'n3') {
+    const cur = countersOn(ds);
+    if (!(v < 0 && (Number(cur['bed' + t]) || 0) <= 0)) awardApply(ds, 'bed' + t, v);
+    if (!(v < 0 && (Number(cur.m9) || 0) <= 0)) awardApply(ds, 'm9', v);
+  }
+  saveAndRefreshDay(ds);
+}
+/* トリプル練習のサマリ（通常のフリースローカウンター欄・日別詳細で共用）。全合計＋ターゲット別＋旧記録 */
+function triSummaryHTML(ds) {
+  const allSt = triStat(triAllCell(ds));
+  const legacy = dayNum(ds, 'triple') + dayNum(ds, 'notriple');
+  if (!allSt.rounds && !legacy) {
+    return `<div class="sub">トリプル練習の記録はまだありません。上部の「簡易TRIPLE」から記録できます。</div>`;
+  }
+  const rows = TRI_TARGETS.map(x => { const s = triStat(triCell(ds, x)); return s.rounds ? `<tr><td>T${x}</td><td>${s.triples}</td><td>${s.darts}</td><td>${s.rate.toFixed(1)}%</td></tr>` : ''; }).join('');
+  return `<div class="tri-sum">
+    <div class="tri-tot-row grand"><span>トリプル合計（15〜20）</span><b>${allSt.triples}本 / ${allSt.darts}投 / 率 ${allSt.rate.toFixed(1)}%</b></div>
+    ${rows ? `<table class="tri-table"><thead><tr><th>狙い</th><th>トリプル</th><th>投数</th><th>率</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+    ${legacy ? `<div class="sub" style="margin-top:4px">旧記録: TRIPLE ${dayNum(ds, 'triple')}R / NO TRIPLE ${dayNum(ds, 'notriple')}R（ターゲット別以前の記録）</div>` : ''}
+  </div>`;
+}
 /* 簡易TRIPLEカウント画面のBED折り畳みの開閉状態（保存せず、セッション中だけ保持。再描画でも閉じないように） */
 let SC_BED_OPEN = false;
 function toggleScBed() { SC_BED_OPEN = !SC_BED_OPEN; render(); }
@@ -1446,46 +1507,49 @@ function simpleCountHTML(ds) {
     ['lowton',  'LOW TON',        Number(ctr.lowton) || 0,         'var(--yel)'],
     ['hat',     'HAT TRICK',      Number(ctr.hat) || 0,            'var(--green)'],
   ];
+  const scTotal = items.reduce((a, it) => a + (Number(it[2]) || 0), 0);
+  const scPct = n => scTotal ? Math.round(n / scTotal * 100) : 0;
   return `<div class="card sccard">
-    <div class="sub center" style="margin-bottom:10px">タップで ＋1 ／ 右上の − で取り消し。押すと「投げたラウンド」も一緒に数えます。</div>
+    <div class="sub center" style="margin-bottom:10px">タップで ＋1 ／ 右上の − で取り消し。押すと「投げたラウンド」も一緒に数えます。下の％は4項目合計に対する割合です。</div>
     <div class="simplecount">
       ${items.map(([k, label, n, color]) => `<button class="sc-btn" style="--sc:${color}" onclick="scAdj('${k}',1)">
         <span class="minus" onclick="event.stopPropagation();scAdj('${k}',-1)">−</span>
         <span class="lbl">${label}</span>
         <b class="num">${n}</b>
+        <span class="pct">${scPct(n)}%</span>
       </button>`).join('')}
     </div>
   </div>`;
 }
-/* 簡易TRIPLEカウント画面: TRIPLE / NO TRIPLE の大ボタン。BEDは折り畳みで小さめに（アワードカウンターと同じ記録） */
+/* 簡易TRIPLEカウント画面: 狙うターゲット(20〜15)を選び、1R(3投)でトリプルが何本入ったかを
+   NO / ONE / TWO / THREE TRIPLE で記録。THREE TRIPLE＝そのターゲットの BED＋9マークを自動加算。
+   選択ターゲット・全ターゲット合計・ターゲット別のトリプル本数と率を表示する。 */
 function simpleTripleHTML(ds) {
-  const ctr = countersOn(ds);
-  const items = [
-    ['triple',   'TRIPLE',    dayNum(ds, 'triple'),   'var(--green)'],
-    ['notriple', 'NO TRIPLE', dayNum(ds, 'notriple'), 'var(--red)'],
-  ];
-  const beds = COUNTERS.filter(c => /^bed/.test(c.k));
+  const t = triTargetCur();
+  const c = triCell(ds, t);
+  const st = triStat(c);
+  const allSt = triStat(triAllCell(ds));
+  const cat = { n0: c.n0, n1: c.n1, n2: c.n2, n3: c.n3 };
+  const pct = n => st.rounds ? Math.round(n / st.rounds * 100) : 0;
+  const tgtBtns = TRI_TARGETS.map(x => `<button class="tri-tgt${x === t ? ' on' : ''}" onclick="setTriTarget('${x}')">${x}</button>`).join('');
+  const bigBtns = TRI_CATS.map(([k, label, color]) => `<button class="sc-btn" style="--sc:${color}" onclick="triAdj('${ds}','${t}','${k}',1)">
+      <span class="minus" onclick="event.stopPropagation();triAdj('${ds}','${t}','${k}',-1)">−</span>
+      <span class="lbl">${label}</span>
+      <b class="num">${cat[k]}</b>
+      <span class="pct">${pct(cat[k])}%</span>
+    </button>`).join('');
+  const rows = TRI_TARGETS.map(x => { const s = triStat(triCell(ds, x)); return `<tr${x === t ? ' class="on"' : ''}><td>T${x}</td><td>${s.triples}</td><td>${s.darts}</td><td>${s.rate.toFixed(1)}%</td></tr>`; }).join('');
   return `<div class="card sccard">
-    <div class="sub center" style="margin-bottom:10px">タップで ＋1 ／ 右上の − で取り消し。押すと「投げたラウンド」も一緒に数えます。TRIPLE・NO TRIPLE・BED はフリースローのブル率には入れません。</div>
-    <div class="simplecount">
-      ${items.map(([k, label, n, color]) => `<button class="sc-btn" style="--sc:${color}" onclick="scAdj('${k}',1)">
-        <span class="minus" onclick="event.stopPropagation();scAdj('${k}',-1)">−</span>
-        <span class="lbl">${label}</span>
-        <b class="num">${n}</b>
-      </button>`).join('')}
+    <div class="sub center" style="margin-bottom:8px">狙うターゲットを選び、1ラウンド(3投)ごとにトリプルが何本入ったかをタップ。THREE TRIPLE＝そのターゲットの BED＋9マークを自動で記録します。各ラウンドはブル率の母数には入れません。</div>
+    <div class="tri-tgtrow"><span class="tri-tgtlbl">狙い</span>${tgtBtns}</div>
+    <div class="simplecount tri4">${bigBtns}</div>
+    <div class="tri-tot">
+      <div class="tri-tot-row"><span>T${t}（選択中）</span><b>トリプル ${st.triples}本 / ${st.darts}投 / 率 ${st.rate.toFixed(1)}%</b></div>
+      <div class="tri-tot-row grand"><span>全ターゲット合計（15〜20）</span><b>トリプル ${allSt.triples}本 / ${allSt.darts}投 / 率 ${allSt.rate.toFixed(1)}%</b></div>
     </div>
-    <div class="sc-bedwrap">
-      <button class="sc-bed-head${SC_BED_OPEN ? ' open' : ''}" onclick="toggleScBed()">
-        <span>BED（トリプル3本）を記録</span><i>${SC_BED_OPEN ? '▲' : '▼'}</i>
-      </button>
-      ${SC_BED_OPEN ? `<div class="sub center" style="margin:2px 0 8px">アワードカウンターと同じ記録です（投げたラウンドにも＋1）。ブル率には入れません。</div>
-      <div class="sc-bedgrid">
-        ${beds.map(c => `<button class="sc-bedbtn" onclick="scAdj('${c.k}',1)">
-          <span class="minus" onclick="event.stopPropagation();scAdj('${c.k}',-1)">−</span>
-          <span class="lbl">${c.label.replace(' BED', '')}</span>
-          <b class="num">${Number(ctr[c.k]) || 0}</b>
-        </button>`).join('')}
-      </div>` : ''}
+    <div class="tri-bytgt">
+      <div class="sub" style="margin-bottom:4px">ターゲット別トータル</div>
+      <table class="tri-table"><thead><tr><th>狙い</th><th>トリプル</th><th>投数</th><th>率</th></tr></thead><tbody>${rows}</tbody></table>
     </div>
   </div>`;
 }
@@ -6595,9 +6659,8 @@ function openDay(ds) {
         ${ftbRounds(ds).length ? `<div class="sub" style="margin:-2px 0 6px">うちボード入力 <b>${ftbRounds(ds).length}</b>R</div>` : ''}
         ${dayNumRow(ds, 'bounce', '弾かれた数', '本')}
         ${bounceByText(ds) ? `<div class="sub" style="margin-top:6px">狙い別: <b>${bounceByText(ds)}</b></div>` : ''}
-        ${(dayNum(ds, 'triple') || dayNum(ds, 'notriple')) ? `${dayNumRowSimple(ds, 'triple', 'TRIPLE', 'R')}
-        ${dayNumRowSimple(ds, 'notriple', 'NO TRIPLE', 'R')}
-        <div class="sub" style="margin-top:6px">TRIPLE・NO TRIPLE は投げたラウンドに含みますが、ブル率には入れていません。</div>` : ''}
+        ${(triStat(triAllCell(ds)).rounds || dayNum(ds, 'triple') || dayNum(ds, 'notriple')) ? `<h3 class="ftsub" style="margin-top:12px">トリプル練習</h3>${triSummaryHTML(ds)}
+        <div class="sub" style="margin-top:6px">トリプル練習のラウンドは投げたラウンドに含みますが、ブル率には入れていません。</div>` : ''}
       </div>
       <div class="card">
         <h3>アワードカウンター</h3>

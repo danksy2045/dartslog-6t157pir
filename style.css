@@ -954,6 +954,28 @@ button.bnc .bm{position:absolute;top:-6px;right:-6px;width:20px;height:20px;bord
 .sc-bedbtn .num{font-size:24px;font-weight:800;line-height:1}
 .sc-bedbtn .minus{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--tx);font-size:16px;line-height:26px;text-align:center;font-weight:700}
 .sc-bedbtn .minus:active{background:var(--line)}
+/* 簡易カウント／簡易TRIPLE の割合表示 */
+.sc-btn .pct{font-size:15px;font-weight:700;color:var(--sub)}
+/* 簡易TRIPLE: 4ボタンはやや低め（ターゲット選択・トータル表の分の高さを確保） */
+.simplecount.tri4 .sc-btn{min-height:20vh;max-height:150px;gap:4px;padding:12px}
+.simplecount.tri4 .sc-btn .num{font-size:38px}
+.simplecount.tri4 .sc-btn .lbl{font-size:14px}
+.simplecount.tri4 .sc-btn .pct{font-size:14px}
+.tri-tgtrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tri-tgtlbl{font-size:13px;color:var(--sub);margin-right:2px}
+.tri-tgt{flex:1 1 0;min-width:40px;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 0;font-size:17px;font-weight:800;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tri-tgt.on{background:var(--green);border-color:var(--green);color:#06210f}
+.tri-tot{margin-top:14px;display:flex;flex-direction:column;gap:6px}
+.tri-tot-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
+.tri-tot-row b{font-size:14px}
+.tri-tot-row.grand{border-color:var(--green)}
+.tri-bytgt{margin-top:12px}
+.tri-table{width:100%;border-collapse:collapse;font-size:13px}
+.tri-table th,.tri-table td{padding:6px 8px;text-align:center;border-bottom:1px solid var(--line)}
+.tri-table th{color:var(--sub);font-weight:600;font-size:11px}
+.tri-table td:first-child,.tri-table th:first-child{text-align:left}
+.tri-table tr.on td{background:var(--card2);font-weight:700}
+.tri-sum .tri-table{margin-top:8px}
 /* 本番／練習トグル（cu/criのスコア入力画面。本番=レーティング反映=緑／練習=反映なし=黄。入力開始後はロック） */
 .modetg{display:inline-flex;vertical-align:middle;margin-left:8px;border:1px solid var(--line);border-radius:999px;overflow:hidden;font-size:11px;font-weight:700}
 .modetg button{border:0;background:var(--card2);color:var(--sub);padding:3px 11px;font-size:11px;font-weight:700;line-height:1.4;cursor:pointer}
